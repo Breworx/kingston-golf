@@ -224,6 +224,9 @@ tr.tot td{font-weight:700;background:light-dark(#f1ead6,#173826)}
 .gset{padding:10px 0;border-bottom:1px solid var(--line)}
 .gset .row button{flex:1;min-height:40px;font-size:14px;padding:0 6px}
 .ok{color:var(--g2)}
+.bagc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bagc label{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;background:light-dark(#e6f1e8,#1d3a2a);font-size:15px;font-weight:600}
+.bagc input{width:18px;height:18px;accent-color:var(--g2)}
 .cr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .cr button{min-height:38px;font-size:14px}
 .chip{display:inline-flex;min-height:36px;font-size:14px;border-radius:20px;margin:4px 4px 0 0}
@@ -280,8 +283,9 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
 </div>
 <div class="card">
   <h2>Your bag</h2>
-  <p class="mute">Clubs separated by commas, longest first.</p>
-  <textarea id="clublist" style="min-height:60px"></textarea>
+  <p class="mute">Tick the clubs you carry. Club Roulette, the caddie and the shot tracker all use this.</p>
+  <div class="bagc" id="bagc"></div>
+  <div class="row" style="margin-top:8px"><input type="text" id="clubadd" class="grow" placeholder="Add another club, e.g. 7 wood" aria-label="Add a club"><button id="clubaddb">Add</button></div>
 </div>
 <div class="card">
   <h2>Backup</h2>
@@ -326,7 +330,9 @@ const KEY='kingston-golf-v3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
-const defClubs='Driver, 3 wood, 5 hybrid, 5 iron, 6 iron, 7 iron, 8 iron, 9 iron, PW, SW, Putter';
+const defClubs='Driver, 3 wood, 3 hybrid, 4 iron, 5 iron, 6 iron, 7 iron, 8 iron, 9 iron, PW, SW, 60°, Putter';
+const OLD_DEF='Driver,3 wood,5 hybrid,5 iron,6 iron,7 iron,8 iron,9 iron,PW,SW,Putter';
+const ALLCLUBS=['Driver','3 wood','5 wood','3 hybrid','4 hybrid','5 hybrid','3 iron','4 iron','5 iron','6 iron','7 iron','8 iron','9 iron','PW','GW','SW','LW','60°','Putter'];
 /* Kingston: greens from OpenStreetMap; par & men's stroke index from the published scorecard */
 const KG=[[[-45.332949,168.710073],[-45.332938,168.70994],[-45.332867,168.709856],[-45.334452,168.713127]],[[-45.334289,168.707957],[-45.334351,168.707883],[-45.334421,168.707833],[-45.333333,168.70955]],[[-45.336136,168.711207],[-45.336196,168.711292],[-45.336244,168.711398],[-45.334061,168.7069]],[[-45.334536,168.7093],[-45.334467,168.709205],[-45.334416,168.709096],[-45.336069,168.711952]],[[-45.335414,168.712283],[-45.335477,168.712391],[-45.335541,168.712513],[-45.333703,168.709336]],[[-45.335583,168.713085],[-45.335546,168.713154],[-45.335509,168.71323],[-45.336386,168.712055]],[[-45.337061,168.712164],[-45.33715,168.712092],[-45.337264,168.712039],[-45.335443,168.714549]],[[-45.335938,168.715006],[-45.335914,168.715086],[-45.335873,168.715148],[-45.337466,168.712364]],[[-45.333677,168.710168],[-45.333624,168.710087],[-45.333569,168.709994],[-45.335268,168.713748]]];
 const P=a=>({lat:a[0],lng:a[1]});
@@ -597,7 +603,10 @@ function drawPars(){
   document.querySelectorAll('[data-si]').forEach(e=>e.onchange=()=>{C.si[+e.dataset.si]=+e.value||1;if(S.round&&S.round.course===C.id)S.round.si=C.si.slice();save()});
   $('parsrc').textContent=C.scoreSrc||(C.src==='osm'?'Par filled from map data where mappers added it. Check against the club scorecard and fix stroke index here.':'Copy these from the club scorecard. They are placeholders until you do.');
 }
-$('clublist').onchange=()=>{S.clubs=$('clublist').value.split(',').map(s=>s.trim()).filter(Boolean);save();fillClubs()};
+function drawBag(){const extra=S.clubs.filter(c=>!ALLCLUBS.includes(c));const list=ALLCLUBS.concat(extra);
+  $('bagc').innerHTML=list.map(c=>'<label><input type="checkbox" data-club="'+esc(c)+'"'+(S.clubs.includes(c)?' checked':'')+'>'+esc(c)+'</label>').join('');
+  document.querySelectorAll('[data-club]').forEach(e=>e.onchange=()=>{const on=[...document.querySelectorAll('[data-club]')].filter(x=>x.checked).map(x=>x.dataset.club);S.clubs=list.filter(c=>on.includes(c));save();fillClubs()})}
+$('clubaddb').onclick=()=>{const c=$('clubadd').value.trim();if(!c)return;if(!S.clubs.includes(c)){const i=S.clubs.findIndex(x=>/putt/i.test(x));S.clubs.splice(i<0?S.clubs.length:i,0,c)}$('clubadd').value='';save();drawBag();fillClubs();toast(c+' added')};
 $('bcopy').onclick=async()=>{const t=JSON.stringify(S);$('bbox').value=t;try{await navigator.clipboard.writeText(t);$('bmsg').textContent='Copied. Paste it into Notes or an email to yourself.'}catch(e){$('bmsg').textContent='Copy the text in the box.'}};
 $('bload').onclick=async()=>{try{const d=JSON.parse($('bbox').value);if(!d.courses||!d.players)throw 0;if(!(await ask('Replace everything on this phone with this backup?')))return;S=Object.assign(fresh(),d);save();boot();$('bmsg').textContent='Restored.'}catch(e){$('bmsg').textContent='That doesn’t look like a backup.'}};
 
@@ -742,7 +751,7 @@ function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttri
   scrollTo(0,0)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
-function boot(){if(!S.cr)S.cr={on:true,k:3,rWood:true,rRepeat:true,rSpread:true};if(!S.rl)S.rl={on:false,rules:RL_DEFAULT.map(r=>({k:r[0],t:r[1]}))};C=S.courses[S.cur];drawCourse();drawRLSetup();drawCRSetup();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
+function boot(){if(S.clubs.join(',')===OLD_DEF)S.clubs=defClubs.split(',').map(s=>s.trim());if(!S.cr)S.cr={on:true,k:3,rWood:true,rRepeat:true,rSpread:true};if(!S.rl)S.rl={on:false,rules:RL_DEFAULT.map(r=>({k:r[0],t:r[1]}))};C=S.courses[S.cur];drawCourse();drawRLSetup();drawCRSetup();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();drawBag()}
 boot();startGPS();if(S.round)keepAwake();
 setTimeout(()=>loadNZList().catch(()=>{}),4000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
