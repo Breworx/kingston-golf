@@ -551,18 +551,21 @@ $('bcopy').onclick=async()=>{const t=JSON.stringify(S);$('bbox').value=t;try{awa
 $('bload').onclick=async()=>{try{const d=JSON.parse($('bbox').value);if(!d.courses||!d.players)throw 0;if(!(await ask('Replace everything on this phone with this backup?')))return;S=Object.assign(fresh(),d);save();boot();$('bmsg').textContent='Restored.'}catch(e){$('bmsg').textContent='That doesn’t look like a backup.'}};
 
 /* COURSES (OpenStreetMap) */
-const OPS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-async function overpass(q,ms=50000){let last='';for(const u of OPS){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
-  const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});clearTimeout(t);
-  if(r.ok)return(await r.json()).elements;last=r.status}catch(e){last=e.name==='AbortError'?'timed out':e.message}}throw new Error(last)}
+const OPS=['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(q,ms=50000){let last='';
+  for(let attempt=0;attempt<3;attempt++){for(const u of OPS){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+    const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});clearTimeout(t);
+    if(r.ok){const j=await r.json();if(j.remark&&/error/i.test(j.remark)&&!j.elements.length)throw new Error('server error');return j.elements}last='busy'}catch(e){last=e.name==='AbortError'?'timed out':'busy'}}
+    await new Promise(r=>setTimeout(r,2000*2**attempt))}
+  throw new Error(last)}
 const NZBOX='(-47.8,165.8,-33.9,179.0)';
 let NZL=null;
 function loadNZList(){
   try{const c=JSON.parse(localStorage.getItem('nz-courses'));if(c&&Date.now()-c.t<30*864e5){NZL=c.l;return Promise.resolve(NZL)}}catch(e){}
   if(loadNZList.p)return loadNZList.p;
-  loadNZList.p=overpass('[out:json][timeout:150];nwr[leisure=golf_course]'+NZBOX+';out center tags;',150000).then(els=>{
+  loadNZList.p=(overpass('[out:json][timeout:150];nwr[leisure=golf_course]'+NZBOX+';out center tags;',150000).then(els=>{
     NZL=els.filter(e=>e.tags&&e.tags.name).map(e=>{const c=e.center||{lat:e.lat,lon:e.lon};return[e.type[0]+e.id,e.tags.name,+c.lat.toFixed(5),+c.lon.toFixed(5),e.tags['addr:city']||e.tags['addr:suburb']||'']});
-    try{localStorage.setItem('nz-courses',JSON.stringify({t:Date.now(),l:NZL}))}catch(e){}return NZL}).finally(()=>{loadNZList.p=null});
+    try{localStorage.setItem('nz-courses',JSON.stringify({t:Date.now(),l:NZL}))}catch(e){}return NZL})).finally(()=>{loadNZList.p=null});
   return loadNZList.p}
 async function findCourses(q){
   if(typeof q!=='string'&&!NZL){const els=await overpass('[out:json][timeout:25];nwr[leisure=golf_course](around:60000,'+q.lat+','+q.lng+');out center tags;',30000);
@@ -608,7 +611,7 @@ function showResults(list){$('cres').innerHTML=list.length?list.map((c,i)=>'<div
     b.disabled=true;b.textContent='Loading…';
     try{const k=await loadCourse(c);S.courses[k.id]=k;useCourse(k.id);toast(k.found.holes?k.name+': '+k.found.holes+' holes and '+k.found.greens+' greens loaded':k.name+' has no holes mapped yet. Set greens on the Map tab.');$('cres').innerHTML='';show('play')}
     catch(e){b.disabled=false;b.textContent='Retry';toast('Map server busy ('+e.message+'). Try again in a minute.')}})}
-async function search(q){$('cres').innerHTML='<p class="mute">'+(NZL?'Searching…':'Downloading the list of NZ golf clubs (first time only, up to a minute)…')+'</p>';try{showResults(await findCourses(q))}catch(e){$('cres').innerHTML='<p class="mute">The map server is busy ('+esc(e.message)+'). Try again in a minute.</p>'}}
+async function search(q){$('cres').innerHTML='<p class="mute">'+(NZL?'Searching…':'Downloading the NZ club list (first time only)…')+'</p>';try{showResults(await findCourses(q))}catch(e){$('cres').innerHTML='<p class="mute">The map server is busy ('+esc(e.message)+'). Try again in a minute.</p>'}}
 $('cgo').onclick=()=>{const q=$('csearch').value.trim();if(q.length<3){toast('Type at least 3 letters');return}search(q)};
 $('csearch').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
 $('cnear').onclick=()=>{if(!pos){toast('Waiting for GPS');return}search(pos)};
