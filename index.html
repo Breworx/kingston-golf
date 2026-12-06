@@ -556,11 +556,20 @@ async function overpass(q,ms=50000){let last='';for(const u of OPS){try{const ct
   const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});clearTimeout(t);
   if(r.ok)return(await r.json()).elements;last=r.status}catch(e){last=e.name==='AbortError'?'timed out':e.message}}throw new Error(last)}
 const NZBOX='(-47.8,165.8,-33.9,179.0)';
+let NZL=null;
+function loadNZList(){
+  try{const c=JSON.parse(localStorage.getItem('nz-courses'));if(c&&Date.now()-c.t<30*864e5){NZL=c.l;return Promise.resolve(NZL)}}catch(e){}
+  if(loadNZList.p)return loadNZList.p;
+  loadNZList.p=overpass('[out:json][timeout:150];nwr[leisure=golf_course]'+NZBOX+';out center tags;',150000).then(els=>{
+    NZL=els.filter(e=>e.tags&&e.tags.name).map(e=>{const c=e.center||{lat:e.lat,lon:e.lon};return[e.type[0]+e.id,e.tags.name,+c.lat.toFixed(5),+c.lon.toFixed(5),e.tags['addr:city']||e.tags['addr:suburb']||'']});
+    try{localStorage.setItem('nz-courses',JSON.stringify({t:Date.now(),l:NZL}))}catch(e){}return NZL}).finally(()=>{loadNZList.p=null});
+  return loadNZList.p}
 async function findCourses(q){
-  const sel=typeof q==='string'?'nwr[leisure=golf_course][name~"'+q.replace(/["\\\[\]().*+?^$|{}]/g,'')+'",i]'+NZBOX:'nwr[leisure=golf_course](around:60000,'+q.lat+','+q.lng+')';
-  const els=await overpass('[out:json][timeout:45];'+sel+';out center tags;');
-  const res=els.filter(e=>e.tags&&e.tags.name).map(e=>{const c=e.center||{lat:e.lat,lon:e.lon};return{id:e.type[0]+e.id,name:e.tags.name,center:{lat:c.lat,lng:c.lon},town:e.tags['addr:city']||e.tags['addr:suburb']||''}});
-  const ref=typeof q==='string'?null:q;res.forEach(r=>r.d=ref?dist(ref,r.center):null);return res.sort((a,b)=>ref?a.d-b.d:a.name.localeCompare(b.name)).slice(0,40)}
+  if(typeof q!=='string'&&!NZL){const els=await overpass('[out:json][timeout:25];nwr[leisure=golf_course](around:60000,'+q.lat+','+q.lng+');out center tags;',30000);
+    return els.filter(e=>e.tags&&e.tags.name).map(e=>{const c=e.center||{lat:e.lat,lon:e.lon};const r={id:e.type[0]+e.id,name:e.tags.name,center:{lat:c.lat,lng:c.lon},town:e.tags['addr:city']||''};r.d=dist(q,r.center);return r}).sort((a,b)=>a.d-b.d).slice(0,40)}
+  const L=await loadNZList();const all=L.map(x=>({id:x[0],name:x[1],center:{lat:x[2],lng:x[3]},town:x[4]}));
+  if(typeof q==='string'){const w=q.toLowerCase().split(/\s+/).filter(Boolean);return all.filter(c=>w.every(t=>(c.name+' '+c.town).toLowerCase().includes(t))).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,40)}
+  all.forEach(c=>c.d=dist(q,c.center));return all.sort((a,b)=>a.d-b.d).slice(0,25)}
 async function loadCourse(c){
   const t={w:'way',r:'relation',n:'node'}[c.id[0]],id=c.id.slice(1);let bb=null;
   if(t!=='node'){try{const b=await overpass('[out:json][timeout:30];'+t+'('+id+');out bb;');bb=b[0]&&b[0].bounds}catch(e){}}
@@ -599,7 +608,7 @@ function showResults(list){$('cres').innerHTML=list.length?list.map((c,i)=>'<div
     b.disabled=true;b.textContent='Loading…';
     try{const k=await loadCourse(c);S.courses[k.id]=k;useCourse(k.id);toast(k.found.holes?k.name+': '+k.found.holes+' holes and '+k.found.greens+' greens loaded':k.name+' has no holes mapped yet. Set greens on the Map tab.');$('cres').innerHTML='';show('play')}
     catch(e){b.disabled=false;b.textContent='Retry';toast('Map server busy ('+e.message+'). Try again in a minute.')}})}
-async function search(q){$('cres').innerHTML='<p class="mute">Searching OpenStreetMap… this can take up to 30 seconds.</p>';try{showResults(await findCourses(q))}catch(e){$('cres').innerHTML='<p class="mute">The map server is busy ('+esc(e.message)+'). Try again in a minute.</p>'}}
+async function search(q){$('cres').innerHTML='<p class="mute">'+(NZL?'Searching…':'Downloading the list of NZ golf clubs (first time only, up to a minute)…')+'</p>';try{showResults(await findCourses(q))}catch(e){$('cres').innerHTML='<p class="mute">The map server is busy ('+esc(e.message)+'). Try again in a minute.</p>'}}
 $('cgo').onclick=()=>{const q=$('csearch').value.trim();if(q.length<3){toast('Type at least 3 letters');return}search(q)};
 $('csearch').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
 $('cnear').onclick=()=>{if(!pos){toast('Waiting for GPS');return}search(pos)};
@@ -615,6 +624,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.datase
 
 function boot(){C=S.courses[S.cur];drawCourse();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
 boot();startGPS();if(S.round)keepAwake();
+setTimeout(()=>loadNZList().catch(()=>{}),4000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
 }
 </script>
