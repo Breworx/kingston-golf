@@ -92,7 +92,7 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
 <div class="card hide" id="norond" style="text-align:center">
   <svg viewBox="0 0 200 110" width="200" aria-hidden="true" style="margin:4px auto 0;display:block"><ellipse cx="100" cy="92" rx="90" ry="16" fill="#3f9a5a"/><ellipse cx="100" cy="90" rx="60" ry="9" fill="#5fbf74"/><line x1="104" y1="90" x2="104" y2="14" stroke="#0f4d2e" stroke-width="3"/><path d="M104 14 L140 24 L104 34Z" fill="#f2c230"/><circle cx="70" cy="88" r="5" fill="#fff" stroke="#ccc"/></svg>
   <h2 style="font-size:34px;margin-top:6px">Tee it up, <span id="myname">golfer</span></h2>
-  <p class="mute">Kingston is 9 holes played twice. Holes 10–18 use the same greens as 1–9.</p>
+  <p class="mute" id="cnote"></p><button id="cchange" style="min-height:36px;font-size:14px;margin-bottom:10px">Change course</button>
   <div class="row" style="justify-content:center;margin:8px 0" id="whoplays"></div>
   <div class="row" style="justify-content:center"><button class="pri" data-start="18">Start 18 holes</button><button data-start="9">Start 9 holes</button></div>
 </div>
@@ -195,10 +195,21 @@ tr.tot td{font-weight:700;background:light-dark(#f1ead6,#173826)}
 .gset{padding:10px 0;border-bottom:1px solid var(--line)}
 .gset .row button{flex:1;min-height:40px;font-size:14px;padding:0 6px}
 .ok{color:var(--g2)}
+.cr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cr button{min-height:38px;font-size:14px}
+.chip{display:inline-flex;min-height:36px;font-size:14px;border-radius:20px;margin:4px 4px 0 0}
 textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{border:0;border-radius:0;min-height:40px}
 </style>
+<div class="card">
+  <h2>Course</h2>
+  <div id="ccur" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:10px"><input type="text" id="csearch" class="grow" placeholder="Search NZ clubs, e.g. Arrowtown" aria-label="Search golf clubs"><button id="cgo">Search</button></div>
+  <button id="cnear" style="margin-top:8px;width:100%">Courses near me</button>
+  <div id="cres"></div>
+  <p class="mute">Every golf course in New Zealand on OpenStreetMap can be loaded. Greens, holes and par come from volunteer mappers, so some clubs are fully mapped and some only have an outline. Anything missing you can set on the Map tab.</p>
+</div>
 <div class="card">
   <h2>Players</h2>
   <p class="mute">You first. Handicaps give each player their shots and Stableford points.</p>
@@ -216,7 +227,7 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
 </div>
 <div class="card">
   <h2>Par and stroke index</h2>
-  <p class="mute">Copy these from the Kingston scorecard. These are placeholders until you do.</p>
+  <p class="mute" id="parsrc"></p>
   <div class="hs mute"><span>Hole</span><span>Par</span><span>SI</span></div>
   <div id="pars"></div>
 </div>
@@ -264,17 +275,25 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const KEY='kingston-golf-v2';
-const HOME={lat:-45.3335,lng:168.7155};
+const KEY='kingston-golf-v3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const defClubs='Driver, 3 wood, 5 hybrid, 5 iron, 6 iron, 7 iron, 8 iron, 9 iron, PW, SW, Putter';
-function fresh(){return{units:'m',players:[{id:'me',name:'Steve',hcp:28}],pars:Array(18).fill(4),si:[1,3,5,7,9,11,13,15,17,2,4,6,8,10,12,14,16,18],greens:Array(9).fill(null),hazards:{},clubs:defClubs.split(',').map(s=>s.trim()),round:null,rounds:[],shots:[],badges:{},sel:['me']}}
+/* Kingston: greens from OpenStreetMap; par & men's stroke index from the published scorecard */
+const KG=[[[-45.332949,168.710073],[-45.332938,168.70994],[-45.332867,168.709856],[-45.334452,168.713127]],[[-45.334289,168.707957],[-45.334351,168.707883],[-45.334421,168.707833],[-45.333333,168.70955]],[[-45.336136,168.711207],[-45.336196,168.711292],[-45.336244,168.711398],[-45.334061,168.7069]],[[-45.334536,168.7093],[-45.334467,168.709205],[-45.334416,168.709096],[-45.336069,168.711952]],[[-45.335414,168.712283],[-45.335477,168.712391],[-45.335541,168.712513],[-45.333703,168.709336]],[[-45.335583,168.713085],[-45.335546,168.713154],[-45.335509,168.71323],[-45.336386,168.712055]],[[-45.337061,168.712164],[-45.33715,168.712092],[-45.337264,168.712039],[-45.335443,168.714549]],[[-45.335938,168.715006],[-45.335914,168.715086],[-45.335873,168.715148],[-45.337466,168.712364]],[[-45.333677,168.710168],[-45.333624,168.710087],[-45.333569,168.709994],[-45.335268,168.713748]]];
+const P=a=>({lat:a[0],lng:a[1]});
+function kingston(){return{id:'w169558500',name:'Kingston Golf Club',center:{lat:-45.335,lng:168.7111},src:'osm',
+  greens:KG.map(g=>({f:P(g[0]),m:P(g[1]),b:P(g[2]),t:0,osm:1})),tees:KG.map(g=>P(g[3])),
+  pars:[4,3,5,4,4,3,4,4,5,4,3,5,4,4,3,4,4,5],si:[11,3,13,5,15,17,1,9,7,12,4,14,6,16,18,2,10,8],
+  len:[255,155,370,279,262,128,277,263,406,272,135,358,302,258,97,256,257,380],scoreSrc:'Par and stroke index from the published Kingston scorecard (men’s, white tees).',hazards:{},outlines:[]}}
+function blankCourse(id,name,center){return{id,name,center,src:'manual',greens:Array(9).fill(null),tees:[],pars:Array(18).fill(4),si:[1,3,5,7,9,11,13,15,17,2,4,6,8,10,12,14,16,18],len:[],hazards:{},outlines:[]}}
+function fresh(){const k=kingston();return{units:'m',players:[{id:'me',name:'Steve',hcp:28}],courses:{[k.id]:k},cur:k.id,clubs:defClubs.split(',').map(s=>s.trim()),round:null,rounds:[],shots:[],badges:{},sel:['me']}}
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S){try{const old=JSON.parse(localStorage.getItem('kingston-golf-v1'));if(old){S=fresh();S.pars=old.pars||S.pars;S.si=old.si||S.si;S.greens=old.greens||S.greens;S.players[0].hcp=old.hcp??28;S.shots=old.shots||[]}}catch(e){}}
 S=Object.assign(fresh(),S||{});
+if(!S.courses[S.cur])S.cur=Object.keys(S.courses)[0];
+let C=S.courses[S.cur];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 let pos=null,acc=null,hole=0,pending=null;
@@ -289,12 +308,12 @@ function celebrate(word){$('celet').textContent=word;const c=$('cele');c.classLi
   setTimeout(()=>c.classList.add('hide'),1700);try{navigator.vibrate&&navigator.vibrate([60,40,120])}catch(e){}}
 
 function dist(a,b){const R=6371000,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lng-a.lng)*t;const h=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
-const gi=h=>h%9;
+const gi=h=>h%C.greens.length;
 const player=id=>S.players.find(p=>p.id===id)||{id,name:'?',hcp:0};
-function shotsOn(h,hcp){hcp=Math.max(0,Math.round(+hcp||0));let n=Math.floor(hcp/18);if(S.si[h]<=hcp%18)n++;return n}
-function sf(h,g,hcp){return g?Math.max(0,2+S.pars[h]+shotsOn(h,hcp)-g):0}
+function shotsOn(h,hcp,k=C){hcp=Math.max(0,Math.round(+hcp||0));let n=Math.floor(hcp/18);if(k.si[h]<=hcp%18)n++;return n}
+function sf(h,g,hcp,k=C){return g?Math.max(0,2+k.pars[h]+shotsOn(h,hcp,k)-g):0}
 const blank=()=>({g:0,p:0,fw:null,pen:0,sand:0});
-const gir=(h,s)=>s.g&&s.g-s.p<=S.pars[h]-2;
+const gir=(h,s,k=C)=>s.g&&s.g-s.p<=k.pars[h]-2;
 
 /* GPS */
 function startGPS(){
@@ -328,12 +347,12 @@ function drawPlay(){
   if(!r){drawWho();return}
   hole=Math.min(hole,r.n-1);
   $('hnum').textContent='Hole '+(hole+1);
-  $('hmeta').textContent='Par '+S.pars[hole]+' · SI '+S.si[hole]+(hole>8?' · green '+(gi(hole)+1):'');
+  $('hmeta').textContent='Par '+C.pars[hole]+' · SI '+C.si[hole]+(C.len[hole]?' · '+fmt(C.len[hole])+' '+UL():'')+(C.greens.length===9&&hole>8?' · green '+(gi(hole)+1):'');
   $('prev').disabled=hole===0;$('next').disabled=hole===r.n-1;
   drawScore();drawDist();
 }
 function drawScore(){
-  const r=S.round,par=S.pars[hole];
+  const r=S.round,par=C.pars[hole];
   $('scorecard').innerHTML=r.players.map(pid=>{const p=player(pid),s=r.scores[pid][hole],so=shotsOn(hole,r.hcp[pid]);
     const tot=r.scores[pid].reduce((a,x,i)=>a+sf(i,x.g,r.hcp[pid]),0);
     const fw=par>3?'<div class="chips"><span class="mute" style="align-self:center">Fairway</span>'+['L','hit','R'].map(v=>'<button data-fw="'+pid+','+v+'" class="'+(s.fw===v?'on':'')+'">'+(v==='hit'?'✓ Hit':v==='L'?'← Left':'Right →')+'</button>').join('')+'</div>':'';
@@ -349,33 +368,33 @@ function drawScore(){
   document.querySelectorAll('[data-clr]').forEach(b=>b.onclick=()=>{const s=S.round.scores[b.dataset.clr][hole];s.pen=0;s.sand=0;save();drawScore()});
 }
 let fxT=null;
-function scoreFx(g,was){clearTimeout(fxT);fxT=setTimeout(()=>{const d=S.pars[hole]-g;if(!g||g===was)return;if(d>=2)celebrate(d>=3?'ALBATROSS!':'EAGLE!');else if(d===1)celebrate('BIRDIE!');else if(g===1)celebrate('ACE!')},900)}
+function scoreFx(g,was){clearTimeout(fxT);fxT=setTimeout(()=>{const d=C.pars[hole]-g;if(!g||g===was)return;if(d>=2)celebrate(d>=3?'ALBATROSS!':'EAGLE!');else if(d===1)celebrate('BIRDIE!');else if(g===1)celebrate('ACE!')},900)}
 function drawDist(){
-  if(!S.round)return;const g=S.greens[gi(hole)];
+  if(!S.round)return;const g=C.greens[gi(hole)];
   const f=k=>g&&g[k]&&pos?dist(pos,g[k]):null;
   const m=f('m'),fr=f('f'),b=f('b');
   $('dmid').innerHTML=m==null?'—':fmt(m)+'<small>'+UL()+'</small>';$('dfront').textContent=fmt(fr);$('dback').textContent=fmt(b);
   $('dnote').textContent=!g?'This green isn’t set yet. Tap “Green moved? Set it here” while standing on it, or set it on the Map.':!pos?'Waiting for GPS…':m>1500?'You’re a long way from this green. Check the hole number.':'';
   caddie(m);
-  const hz=(S.hazards[gi(hole)]||[]);$('hzcard').classList.toggle('hide',!hz.length);
+  const hz=(C.hazards[gi(hole)]||[]);$('hzcard').classList.toggle('hide',!hz.length);
   $('hzlist').innerHTML=hz.map(h=>'<div class="hz"><span>'+esc(h.name)+'</span><b>'+(pos?fmt(dist(pos,h))+' '+UL():'—')+'</b></div>').join('');
 }
 document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{const n=+b.dataset.start;const pl=S.players.filter(p=>S.sel.includes(p.id)).map(p=>p.id);if(!pl.includes('me'))pl.unshift('me');
   const scores={},hcp={};pl.forEach(id=>{scores[id]=Array.from({length:n},blank);hcp[id]=player(id).hcp});
-  S.round={id:Date.now(),date:new Date().toLocaleDateString('en-NZ'),n,players:pl,scores,hcp};hole=0;save();keepAwake();drawPlay();toast('Good luck out there!')});
+  S.round={id:Date.now(),date:new Date().toLocaleDateString('en-NZ'),n,players:pl,scores,hcp,course:C.id,cname:C.name,pars:C.pars.slice(),si:C.si.slice()};hole=0;save();keepAwake();drawPlay();toast('Good luck out there!')});
 $('prev').onclick=()=>{hole--;cancelShot();drawPlay();scrollTo(0,0)};
 $('next').onclick=()=>{hole++;cancelShot();drawPlay();scrollTo(0,0)};
 $('tomap').onclick=()=>show('map');
 $('mvg').onclick=async()=>{if(!pos){toast('Waiting for GPS');return}
   if(acc>15&&!(await ask('GPS is only accurate to ±'+fmt(acc)+' '+UL()+' right now. Set the green anyway?')))return;
   setGreen(gi(hole),'m',pos,true);toast('Green '+(gi(hole)+1)+' moved to where you’re standing')};
-function setGreen(i,k,p,shift){const g=S.greens[i]||{m:null,f:null,b:null};
+function setGreen(i,k,p,shift){const g=C.greens[i]||{m:null,f:null,b:null};
   if(k==='m'&&shift&&g.m&&g.f&&g.b){const dl=p.lat-g.m.lat,dn=p.lng-g.m.lng;g.f={lat:g.f.lat+dl,lng:g.f.lng+dn};g.b={lat:g.b.lat+dl,lng:g.b.lng+dn}}
-  g[k]={lat:p.lat,lng:p.lng};if(!g.m)g.m={lat:p.lat,lng:p.lng};g.t=Date.now();S.greens[i]=g;save();drawDist();drawGreens();drawMap()}
+  g[k]={lat:p.lat,lng:p.lng};if(!g.m)g.m={lat:p.lat,lng:p.lng};g.t=Date.now();C.greens[i]=g;save();drawDist();drawGreens();drawMap()}
 $('endr').onclick=async()=>{const r=S.round;const me=r.scores[r.players[0]];const played=me.filter(h=>h.g).length;
   if(!(await ask(played?'Finish and save this round ('+played+' holes scored)?':'No scores entered. Throw this round away?')))return;
   if(played){S.rounds.unshift(r);const nb=checkBadges(r);S.round=null;cancelShot();save();drawPlay();drawStats();
-    const pts=me.reduce((a,x,i)=>a+sf(i,x.g,r.hcp[r.players[0]]),0);
+    const pts=me.reduce((a,x,i)=>a+sf(i,x.g,r.hcp[r.players[0]],r),0);
     if(nb.length){celebrate('TROPHY!');setTimeout(()=>toast('New: '+nb.join(', ')),1700)}else toast('Saved: '+pts+' Stableford points')}
   else{S.round=null;cancelShot();save();drawPlay();toast('Round discarded')}};
 
@@ -396,28 +415,30 @@ $('shotbtn').onclick=()=>{if(!pos){toast('Waiting for GPS');return}
 let map=null,meM=null,tgt=null,tLines=null,gLayer=null,mmode='t';
 function mapInit(){
   if(map||!window.L)return;
-  map=L.map('mapbox',{zoomControl:false,attributionControl:true}).setView([HOME.lat,HOME.lng],17);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'}).addTo(map);
+  map=L.map('mapbox',{zoomControl:false,attributionControl:true}).setView([C.center.lat,C.center.lng],16);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri · Course data © OpenStreetMap contributors'}).addTo(map);
   gLayer=L.layerGroup().addTo(map);tLines=L.layerGroup().addTo(map);
   map.on('click',onMapTap);drawMap();
 }
 const dotIcon=(c,s)=>L.divIcon({className:'',html:'<div class="mk" style="width:'+s+'px;height:'+s+'px;background:'+c+'"></div>',iconSize:[s,s],iconAnchor:[s/2,s/2]});
 function mapMe(){if(!map||!pos)return;if(!meM)meM=L.marker([pos.lat,pos.lng],{icon:dotIcon('#3a7fc4',18),interactive:false}).addTo(map);else meM.setLatLng([pos.lat,pos.lng]);measure()}
 function drawMap(){
-  if(!map)return;gLayer.clearLayers();const i=gi(hole),g=S.greens[i];
-  $('mtitle').textContent='Hole '+(hole+1)+(hole>8?' (green '+(i+1)+')':'')+' · par '+S.pars[hole];
-  S.greens.forEach((gg,j)=>{if(gg&&gg.m&&j!==i)L.marker([gg.m.lat,gg.m.lng],{icon:dotIcon('rgba(242,194,48,.5)',12)}).addTo(gLayer).bindTooltip('Green '+(j+1))});
+  if(!map)return;gLayer.clearLayers();const i=gi(hole),g=C.greens[i];
+  $('mtitle').textContent='Hole '+(hole+1)+(C.greens.length===9&&hole>8?' (green '+(i+1)+')':'')+' · par '+C.pars[hole];
+  (C.outlines||[]).forEach(o=>L.polygon(o,{color:'#f2c230',weight:1.5,fillOpacity:.08,interactive:false}).addTo(gLayer));
+  const te=C.tees&&C.tees[i];if(te)L.marker([te.lat,te.lng],{icon:dotIcon('#3a7fc4',12)}).addTo(gLayer).bindTooltip('Tee');
+  C.greens.forEach((gg,j)=>{if(gg&&gg.m&&j!==i)L.marker([gg.m.lat,gg.m.lng],{icon:dotIcon('rgba(242,194,48,.5)',12)}).addTo(gLayer).bindTooltip('Green '+(j+1))});
   if(g){[['f','#ffffff',12],['b','#0f4d2e',12],['m','#f2c230',20]].forEach(([k,c,s])=>{if(!g[k])return;const mk=L.marker([g[k].lat,g[k].lng],{icon:dotIcon(c,s),draggable:true}).addTo(gLayer);
     mk.bindTooltip({f:'Front',m:'Middle',b:'Back'}[k]);mk.on('dragend',e=>{const ll=e.target.getLatLng();setGreen(i,k,{lat:ll.lat,lng:ll.lng},k==='m');toast('Green updated')})})}
-  (S.hazards[i]||[]).forEach(h=>{const mk=L.marker([h.lat,h.lng],{icon:dotIcon('#c2402a',14),draggable:true}).addTo(gLayer);mk.bindTooltip(esc(h.name));
+  (C.hazards[i]||[]).forEach(h=>{const mk=L.marker([h.lat,h.lng],{icon:dotIcon('#c2402a',14),draggable:true}).addTo(gLayer);mk.bindTooltip(esc(h.name));
     mk.on('dragend',e=>{const ll=e.target.getLatLng();h.lat=ll.lat;h.lng=ll.lng;save();drawDist()});
-    mk.on('contextmenu',async()=>{if(await ask('Remove “'+h.name+'”?')){S.hazards[i]=S.hazards[i].filter(x=>x!==h);save();drawMap();drawDist()}})});
+    mk.on('contextmenu',async()=>{if(await ask('Remove “'+h.name+'”?')){C.hazards[i]=C.hazards[i].filter(x=>x!==h);save();drawMap();drawDist()}})});
   measure();
 }
-function frameHole(){if(!map)return;const g=S.greens[gi(hole)];const pts=[];if(g&&g.m)pts.push([g.m.lat,g.m.lng]);if(pos&&g&&g.m&&dist(pos,g.m)<700)pts.push([pos.lat,pos.lng]);
+function frameHole(){if(!map)return;const g=C.greens[gi(hole)];const pts=[];if(g&&g.m)pts.push([g.m.lat,g.m.lng]);if(pos&&g&&g.m&&dist(pos,g.m)<700)pts.push([pos.lat,pos.lng]);else{const te=C.tees&&C.tees[gi(hole)];if(te&&g&&g.m)pts.push([te.lat,te.lng])}
   if(pts.length>1)map.fitBounds(pts,{padding:[50,50],maxZoom:19});else if(pts.length)map.setView(pts[0],18);else if(pos)map.setView([pos.lat,pos.lng],18)}
 function measure(){
-  if(!map)return;tLines.clearLayers();const g=S.greens[gi(hole)];if(!tgt){$('mread').textContent=mmode==='t'?'Tap anywhere to measure from you to there, and there to the green.':$('mread').textContent;return}
+  if(!map)return;tLines.clearLayers();const g=C.greens[gi(hole)];if(!tgt){$('mread').textContent=mmode==='t'?'Tap anywhere to measure from you to there, and there to the green.':$('mread').textContent;return}
   const T=tgt.getLatLng(),tp={lat:T.lat,lng:T.lng};let txt=[];
   if(pos){const d1=dist(pos,tp);L.polyline([[pos.lat,pos.lng],[T.lat,T.lng]],{color:'#fff',weight:3,dashArray:'6 6'}).addTo(tLines);txt.push('You → here '+fmt(d1)+' '+UL())}
   if(g&&g.m){const d2=dist(tp,g.m);L.polyline([[T.lat,T.lng],[g.m.lat,g.m.lng]],{color:'#f2c230',weight:3}).addTo(tLines);txt.push('here → green '+fmt(d2)+' '+UL())}
@@ -426,7 +447,7 @@ function measure(){
 }
 async function onMapTap(e){const p={lat:e.latlng.lat,lng:e.latlng.lng},i=gi(hole);
   if(mmode==='t'){if(!tgt){tgt=L.marker(e.latlng,{icon:dotIcon('#ffffff',16),draggable:true}).addTo(map);tgt.on('drag',measure)}else tgt.setLatLng(e.latlng);measure();return}
-  if(mmode==='h'){const n=await ask('Name this spot (e.g. “Creek carry”, “Bunker front”, “Lay-up 100”)',true);if(!n)return;(S.hazards[i]=S.hazards[i]||[]).push({id:uid(),name:n,lat:p.lat,lng:p.lng});save();drawMap();drawDist();toast('Added. Long-press it on the map to remove.');setMode('t');return}
+  if(mmode==='h'){const n=await ask('Name this spot (e.g. “Creek carry”, “Bunker front”, “Lay-up 100”)',true);if(!n)return;(C.hazards[i]=C.hazards[i]||[]).push({id:uid(),name:n,lat:p.lat,lng:p.lng});save();drawMap();drawDist();toast('Added. Long-press it on the map to remove.');setMode('t');return}
   setGreen(i,mmode,p,mmode==='m');toast({m:'Green middle',f:'Front',b:'Back'}[mmode]+' set for green '+(i+1));setMode('t')}
 function setMode(m){mmode=m;document.querySelectorAll('[data-mm]').forEach(b=>b.classList.toggle('on',b.dataset.mm===m));
   $('mread').textContent={t:'Tap anywhere to measure.',m:'Tap the middle of green '+(gi(hole)+1)+'.',f:'Tap the front edge of the green.',b:'Tap the back edge of the green.',h:'Tap a bunker, creek or lay-up spot.'}[m];if(m==='t')measure()}
@@ -443,25 +464,25 @@ function drawCard(){
   $('ctitle').textContent=S.round?'This round':'Last round';$('csub').textContent=r.date+' · '+r.n+' holes';
   const ps=r.players;
   let h='<tr><th>Hole</th><th>Par</th>'+ps.map(id=>'<th>'+esc(player(id).name)+'</th>').join('')+'</tr>';
-  const tot=(a,b)=>{let row='<tr class="tot"><td>'+(b===r.n?(r.n===18?'In':'Total'):'Out')+'</td><td>'+S.pars.slice(a,b).reduce((x,y)=>x+y,0)+'</td>';
+  const tot=(a,b)=>{let row='<tr class="tot"><td>'+(b===r.n?(r.n===18?'In':'Total'):'Out')+'</td><td>'+r.pars.slice(a,b).reduce((x,y)=>x+y,0)+'</td>';
     ps.forEach(id=>{const s=r.scores[id].slice(a,b);const g=s.reduce((x,y)=>x+y.g,0);row+='<td>'+(g||'–')+'</td>'});return row+'</tr>'};
-  for(let i=0;i<r.n;i++){h+='<tr><td>'+(i+1)+' <span class="mute">SI '+S.si[i]+'</span></td><td>'+S.pars[i]+'</td>'+ps.map(id=>{const s=r.scores[id][i];return'<td><span class="sc '+cls(s.g,S.pars[i])+'">'+(s.g||'–')+'</span></td>'}).join('')+'</tr>';if(i===8)h+=tot(0,9)}
+  for(let i=0;i<r.n;i++){h+='<tr><td>'+(i+1)+' <span class="mute">SI '+r.si[i]+'</span></td><td>'+r.pars[i]+'</td>'+ps.map(id=>{const s=r.scores[id][i];return'<td><span class="sc '+cls(s.g,r.pars[i])+'">'+(s.g||'–')+'</span></td>'}).join('')+'</tr>';if(i===8)h+=tot(0,9)}
   if(r.n===18)h+=tot(9,18);
-  h+='<tr class="tot"><td>Gross</td><td>'+S.pars.slice(0,r.n).reduce((x,y)=>x+y,0)+'</td>'+ps.map(id=>'<td>'+(r.scores[id].reduce((x,y)=>x+y.g,0)||'–')+'</td>').join('')+'</tr>';
-  h+='<tr class="tot"><td>Stableford</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x,i)=>a+sf(i,x.g,r.hcp[id]),0)+'</td>').join('')+'</tr>';
+  h+='<tr class="tot"><td>Gross</td><td>'+r.pars.slice(0,r.n).reduce((x,y)=>x+y,0)+'</td>'+ps.map(id=>'<td>'+(r.scores[id].reduce((x,y)=>x+y.g,0)||'–')+'</td>').join('')+'</tr>';
+  h+='<tr class="tot"><td>Stableford</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x,i)=>a+sf(i,x.g,r.hcp[id],r),0)+'</td>').join('')+'</tr>';
   h+='<tr><td>Putts</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x)=>a+(x.g?x.p:0),0)+'</td>').join('')+'</tr>';
   $('ctab').innerHTML=h;
 }
 
 /* STATS */
 const myHoles=r=>r.scores[r.players[0]];
-const myPts=r=>myHoles(r).reduce((a,x,i)=>a+sf(i,x.g,r.hcp[r.players[0]]),0);
+const myPts=r=>myHoles(r).reduce((a,x,i)=>a+sf(i,x.g,r.hcp[r.players[0]],r),0);
 function drawStats(){
   const R=S.rounds,avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
   const full=R.filter(r=>r.n===18&&myHoles(r).every(h=>h.g)).map(r=>myHoles(r).reduce((a,h)=>a+h.g,0));
-  const H=R.flatMap(r=>myHoles(r).map((s,i)=>({s,i})).filter(x=>x.s.g));
-  const fwH=H.filter(x=>S.pars[x.i]>3&&x.s.fw);const girs=H.filter(x=>gir(x.i,x.s)).length;
-  const miss=H.filter(x=>!gir(x.i,x.s));const scr=miss.filter(x=>x.s.g<=S.pars[x.i]).length;
+  const H=R.flatMap(r=>myHoles(r).map((s,i)=>({s,i,k:r})).filter(x=>x.s.g));
+  const fwH=H.filter(x=>x.k.pars[x.i]>3&&x.s.fw);const girs=H.filter(x=>gir(x.i,x.s,x.k)).length;
+  const miss=H.filter(x=>!gir(x.i,x.s,x.k));const scr=miss.filter(x=>x.s.g<=x.k.pars[x.i]).length;
   const k=(v,l,d=0,suf='')=>'<div class="kpi"><div class="num">'+(v==null||isNaN(v)?'–':v.toFixed(d)+suf)+'</div><div class="mute">'+l+'</div></div>';
   $('kpis').innerHTML=k(full.length?Math.min(...full):null,'Best 18')+k(avg(full),'Avg 18-hole score')+k(avg(R.map(myPts)),'Avg Stableford')+
     k(fwH.length?fwH.filter(x=>x.s.fw==='hit').length/fwH.length*100:null,'Fairways hit',0,'%')+k(H.length?girs/H.length*100:null,'Greens in reg',0,'%')+k(avg(H.map(x=>x.s.p)),'Putts per hole',2)+
@@ -472,11 +493,11 @@ function drawStats(){
     const xy=tr.map((v,i)=>[14+i*(W-28)/(tr.length-1),Ht-16-(v-mn)/(mx-mn||1)*(Ht-36)]);
     box.innerHTML='<svg viewBox="0 0 '+W+' '+Ht+'"><polyline points="'+xy.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#3f9a5a" stroke-width="3" stroke-linejoin="round"/>'+xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#f2c230"/><text x="'+p[0]+'" y="'+(p[1]-9)+'" text-anchor="middle" font-size="12" fill="currentColor">'+tr[i]+'</text>').join('')+'</svg>'}
   /* distribution */
-  const bins=[['Eagle+',d=>d<=-2],['Birdie',d=>d===-1],['Par',d=>d===0],['Bogey',d=>d===1],['Double',d=>d===2],['Triple+',d=>d>=3]].map(([n,f])=>[n,H.filter(x=>f(x.s.g-S.pars[x.i])).length]);
+  const bins=[['Eagle+',d=>d<=-2],['Birdie',d=>d===-1],['Par',d=>d===0],['Bogey',d=>d===1],['Double',d=>d===2],['Triple+',d=>d>=3]].map(([n,f])=>[n,H.filter(x=>f(x.s.g-x.k.pars[x.i])).length]);
   const bm=Math.max(1,...bins.map(b=>b[1]));
   $('dist').innerHTML=H.length?bins.map(([n,c])=>'<div class="bar"><span>'+n+'</span><i style="width:'+(c/bm*100)+'%"></i><span>'+c+' <span class="mute">'+Math.round(c/H.length*100)+'%</span></span></div>').join(''):'<p class="mute">No holes scored yet.</p>';
   /* tough */
-  const th=Array.from({length:18},(_,i)=>{const a=H.filter(x=>x.i===i).map(x=>x.s.g-S.pars[i]);return{i,a:avg(a),n:a.length}}).filter(x=>x.n).sort((a,b)=>b.a-a.a).slice(0,5);
+  const th=Array.from({length:18},(_,i)=>{const a=H.filter(x=>x.i===i&&x.k.course===C.id).map(x=>x.s.g-x.k.pars[i]);return{i,a:avg(a),n:a.length}}).filter(x=>x.n).sort((a,b)=>b.a-a.a).slice(0,5);
   $('tough').innerHTML=th.length?th.map(t=>'<div class="bar"><span>Hole '+(t.i+1)+'</span><i style="width:'+Math.min(100,Math.max(0,t.a)/3*100)+'%;background:var(--warn)"></i><span>+'+t.a.toFixed(1)+'</span></div>').join(''):'<p class="mute">Nothing yet.</p>';
   /* clubs */
   const av=clubAvgs();const list=S.clubs.filter(c=>av[c]).concat(Object.keys(av).filter(c=>!S.clubs.includes(c)));const mx=Math.max(1,...list.map(c=>av[c].max));
@@ -490,11 +511,11 @@ function drawStats(){
 }
 const BADGES=[
   {id:'first',e:'⛳',n:'First round',d:'Finish a round',t:r=>true},
-  {id:'par',e:'👌',n:'Par',d:'Make a par',t:r=>myHoles(r).some((s,i)=>s.g&&s.g===S.pars[i])},
-  {id:'birdie',e:'🐦',n:'Birdie',d:'One under on a hole',t:r=>myHoles(r).some((s,i)=>s.g&&s.g===S.pars[i]-1)},
-  {id:'eagle',e:'🦅',n:'Eagle',d:'Two under on a hole',t:r=>myHoles(r).some((s,i)=>s.g&&s.g<=S.pars[i]-2)},
+  {id:'par',e:'👌',n:'Par',d:'Make a par',t:r=>myHoles(r).some((s,i)=>s.g&&s.g===r.pars[i])},
+  {id:'birdie',e:'🐦',n:'Birdie',d:'One under on a hole',t:r=>myHoles(r).some((s,i)=>s.g&&s.g===r.pars[i]-1)},
+  {id:'eagle',e:'🦅',n:'Eagle',d:'Two under on a hole',t:r=>myHoles(r).some((s,i)=>s.g&&s.g<=r.pars[i]-2)},
   {id:'ace',e:'💥',n:'Hole in one',d:'You know',t:r=>myHoles(r).some(s=>s.g===1)},
-  {id:'p3',e:'🔥',n:'Par streak',d:'Three pars or better in a row',t:r=>{let c=0;return myHoles(r).some((s,i)=>(c=s.g&&s.g<=S.pars[i]?c+1:0)>=3)}},
+  {id:'p3',e:'🔥',n:'Par streak',d:'Three pars or better in a row',t:r=>{let c=0;return myHoles(r).some((s,i)=>(c=s.g&&s.g<=r.pars[i]?c+1:0)>=3)}},
   {id:'s36',e:'🎯',n:'Played to it',d:'36+ Stableford in 18',t:r=>r.n===18&&myPts(r)>=36},
   {id:'s40',e:'🏆',n:'Bandit',d:'40+ Stableford in 18',t:r=>r.n===18&&myPts(r)>=40},
   {id:'b100',e:'💯',n:'Broke 100',d:'Under 100 for 18',t:r=>r.n===18&&myHoles(r).every(h=>h.g)&&myHoles(r).reduce((a,h)=>a+h.g,0)<100},
@@ -515,18 +536,74 @@ function drawPlayers(){
 $('padd').onclick=async()=>{const n=await ask('Player name',true);if(!n)return;S.players.push({id:uid(),name:n,hcp:18});save();drawPlayers();drawWho()};
 function drawUnits(){document.querySelectorAll('[data-u]').forEach(b=>{b.classList.toggle('on',S.units===b.dataset.u);b.onclick=()=>{S.units=b.dataset.u;save();drawUnits();drawDist();drawStats();measure()}})}
 function drawGreens(){
-  $('greens').innerHTML=S.greens.map((g,i)=>'<div class="gset"><div class="row" style="justify-content:space-between"><b>Green '+(i+1)+' <span class="mute">(holes '+(i+1)+' &amp; '+(i+10)+')</span></b><span class="'+(g?'ok':'mute')+'">'+(g?'Set '+new Date(g.t).toLocaleDateString('en-NZ'):'Not set')+'</span></div><div class="row"><button data-gs="'+i+',f">Front'+(g&&g.f?' ✓':'')+'</button><button data-gs="'+i+',m" class="pri">Middle'+(g&&g.m?' ✓':'')+'</button><button data-gs="'+i+',b">Back'+(g&&g.b?' ✓':'')+'</button></div></div>').join('');
+  $('greens').innerHTML=C.greens.map((g,i)=>'<div class="gset"><div class="row" style="justify-content:space-between"><b>Green '+(i+1)+(C.greens.length===9?' <span class="mute">(holes '+(i+1)+' &amp; '+(i+10)+')</span>':'')+'</b><span class="'+(g?'ok':'mute')+'">'+(g?(g.t?'Set '+new Date(g.t).toLocaleDateString('en-NZ'):'From map data'):'Not set')+'</span></div><div class="row"><button data-gs="'+i+',f">Front'+(g&&g.f?' ✓':'')+'</button><button data-gs="'+i+',m" class="pri">Middle'+(g&&g.m?' ✓':'')+'</button><button data-gs="'+i+',b">Back'+(g&&g.b?' ✓':'')+'</button></div></div>').join('');
   document.querySelectorAll('[data-gs]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.gs.split(',');if(!pos){toast('Waiting for GPS');return}
     if(acc>15&&!(await ask('GPS is only ±'+fmt(acc)+' '+UL()+' right now. Save anyway?')))return;setGreen(+i,k,pos,false);toast('Saved')});
 }
 function drawPars(){
-  $('pars').innerHTML=S.pars.map((p,i)=>'<div class="hs"><b>'+(i+1)+'</b><input type="number" inputmode="numeric" data-par="'+i+'" value="'+p+'" min="3" max="6" aria-label="Par hole '+(i+1)+'"><input type="number" inputmode="numeric" data-si="'+i+'" value="'+S.si[i]+'" min="1" max="18" aria-label="Stroke index hole '+(i+1)+'"></div>').join('');
-  document.querySelectorAll('[data-par]').forEach(e=>e.onchange=()=>{S.pars[+e.dataset.par]=+e.value||4;save()});
-  document.querySelectorAll('[data-si]').forEach(e=>e.onchange=()=>{S.si[+e.dataset.si]=+e.value||1;save()});
+  $('pars').innerHTML=C.pars.map((p,i)=>'<div class="hs"><b>'+(i+1)+'</b><input type="number" inputmode="numeric" data-par="'+i+'" value="'+p+'" min="3" max="6" aria-label="Par hole '+(i+1)+'"><input type="number" inputmode="numeric" data-si="'+i+'" value="'+C.si[i]+'" min="1" max="18" aria-label="Stroke index hole '+(i+1)+'"></div>').join('');
+  document.querySelectorAll('[data-par]').forEach(e=>e.onchange=()=>{C.pars[+e.dataset.par]=+e.value||4;if(S.round&&S.round.course===C.id)S.round.pars=C.pars.slice();save()});
+  document.querySelectorAll('[data-si]').forEach(e=>e.onchange=()=>{C.si[+e.dataset.si]=+e.value||1;if(S.round&&S.round.course===C.id)S.round.si=C.si.slice();save()});
+  $('parsrc').textContent=C.scoreSrc||(C.src==='osm'?'Par filled from map data where mappers added it. Check against the club scorecard and fix stroke index here.':'Copy these from the club scorecard. They are placeholders until you do.');
 }
 $('clublist').onchange=()=>{S.clubs=$('clublist').value.split(',').map(s=>s.trim()).filter(Boolean);save();fillClubs()};
 $('bcopy').onclick=async()=>{const t=JSON.stringify(S);$('bbox').value=t;try{await navigator.clipboard.writeText(t);$('bmsg').textContent='Copied. Paste it into Notes or an email to yourself.'}catch(e){$('bmsg').textContent='Copy the text in the box.'}};
-$('bload').onclick=async()=>{try{const d=JSON.parse($('bbox').value);if(!d.pars||!d.greens)throw 0;if(!(await ask('Replace everything on this phone with this backup?')))return;S=Object.assign(fresh(),d);save();boot();$('bmsg').textContent='Restored.'}catch(e){$('bmsg').textContent='That doesn’t look like a backup.'}};
+$('bload').onclick=async()=>{try{const d=JSON.parse($('bbox').value);if(!d.courses||!d.players)throw 0;if(!(await ask('Replace everything on this phone with this backup?')))return;S=Object.assign(fresh(),d);save();boot();$('bmsg').textContent='Restored.'}catch(e){$('bmsg').textContent='That doesn’t look like a backup.'}};
+
+/* COURSES (OpenStreetMap) */
+const OPS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function overpass(q,ms=50000){let last='';for(const u of OPS){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+  const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});clearTimeout(t);
+  if(r.ok)return(await r.json()).elements;last=r.status}catch(e){last=e.name==='AbortError'?'timed out':e.message}}throw new Error(last)}
+const NZBOX='(-47.8,165.8,-33.9,179.0)';
+async function findCourses(q){
+  const sel=typeof q==='string'?'nwr[leisure=golf_course][name~"'+q.replace(/["\\\[\]().*+?^$|{}]/g,'')+'",i]'+NZBOX:'nwr[leisure=golf_course](around:60000,'+q.lat+','+q.lng+')';
+  const els=await overpass('[out:json][timeout:45];'+sel+';out center tags;');
+  const res=els.filter(e=>e.tags&&e.tags.name).map(e=>{const c=e.center||{lat:e.lat,lon:e.lon};return{id:e.type[0]+e.id,name:e.tags.name,center:{lat:c.lat,lng:c.lon},town:e.tags['addr:city']||e.tags['addr:suburb']||''}});
+  const ref=typeof q==='string'?null:q;res.forEach(r=>r.d=ref?dist(ref,r.center):null);return res.sort((a,b)=>ref?a.d-b.d:a.name.localeCompare(b.name)).slice(0,40)}
+async function loadCourse(c){
+  const t={w:'way',r:'relation',n:'node'}[c.id[0]],id=c.id.slice(1);let bb=null;
+  if(t!=='node'){try{const b=await overpass('[out:json][timeout:30];'+t+'('+id+');out bb;');bb=b[0]&&b[0].bounds}catch(e){}}
+  if(!bb)bb={minlat:c.center.lat-.008,maxlat:c.center.lat+.008,minlon:c.center.lng-.011,maxlon:c.center.lng+.011};
+  const pad=.0015,box='('+(bb.minlat-pad)+','+(bb.minlon-pad)+','+(bb.maxlat+pad)+','+(bb.maxlon+pad)+')';
+  const els=await overpass('[out:json][timeout:60];way[golf~"^(hole|green)$"]'+box+';out tags geom;');
+  return buildCourse(c,els)}
+function buildCourse(c,els){
+  const k=blankCourse(c.id,c.name,c.center);k.src='osm';
+  const greens=els.filter(e=>e.tags.golf==='green'&&e.geometry&&e.geometry.length>2).map(e=>{const g=e.geometry.map(p=>({lat:p.lat,lng:p.lon}));return{g,c:{lat:g.reduce((a,p)=>a+p.lat,0)/g.length,lng:g.reduce((a,p)=>a+p.lng,0)/g.length}}});
+  k.outlines=greens.map(x=>{const st=Math.max(1,Math.ceil(x.g.length/24));return x.g.filter((_,i)=>i%st===0).map(p=>[+p.lat.toFixed(6),+p.lng.toFixed(6)])});
+  const byRef={};els.filter(e=>e.tags.golf==='hole'&&e.geometry&&e.geometry.length>1&&/^\d+$/.test(e.tags.ref||'')).forEach(e=>{const r=+e.tags.ref;if(r>=1&&r<=18&&!byRef[r])byRef[r]={par:+e.tags.par||0,hc:+e.tags.handicap||0,geo:e.geometry.map(p=>({lat:p.lat,lng:p.lon}))}});
+  const refs=Object.keys(byRef).map(Number);const n=refs.some(r=>r>9)?18:9;
+  k.greens=Array(n).fill(null);k.tees=Array(n).fill(null);k.found={holes:refs.length,greens:greens.length};
+  const hcs=refs.map(r=>byRef[r].hc).filter(Boolean),hc9=n===9&&hcs.length&&Math.max(...hcs)<=9;
+  for(let i=0;i<n;i++){const h=byRef[i+1];if(!h)continue;
+    const end=h.geo[h.geo.length-1],prev=h.geo[h.geo.length-2];k.tees[i]=h.geo[0];
+    if(h.par){k.pars[i]=h.par;if(n===9)k.pars[i+9]=h.par}
+    if(h.hc){if(n===18)k.si[i]=h.hc;else if(hc9){k.si[i]=h.hc*2-1;k.si[i+9]=h.hc*2}else{k.si[i]=h.hc;k.si[i+9]=Math.min(18,h.hc+1)}}
+    const gr=greens.slice().sort((a,b)=>dist(a.c,end)-dist(b.c,end))[0];
+    if(gr&&dist(gr.c,end)<60){const t=Math.PI/180,ux=(end.lng-prev.lng)*Math.cos(end.lat*t),uy=end.lat-prev.lat,L=Math.hypot(ux,uy)||1;
+      const pr=p=>((p.lng-gr.c.lng)*Math.cos(end.lat*t)*ux+(p.lat-gr.c.lat)*uy)/L;let f=gr.g[0],b=gr.g[0];gr.g.forEach(p=>{if(pr(p)<pr(f))f=p;if(pr(p)>pr(b))b=p});
+      k.greens[i]={f,m:gr.c,b,t:0,osm:1}}else k.greens[i]={f:null,m:end,b:null,t:0,osm:1}}
+  return k}
+function useCourse(id){C=S.courses[id];S.cur=id;hole=0;if(tgt){tgt.remove();tgt=null}save();drawCourse();drawGreens();drawPars();drawPlay();if(map){map.setView([C.center.lat,C.center.lng],16);drawMap()}}
+function drawCourse(){
+  const set=C.greens.filter(Boolean).length,n=C.greens.length;
+  $('ccur').innerHTML='<b style="font-size:18px">'+esc(C.name)+'</b><div class="mute">'+(n===9?'9 holes, played twice for 18':'18 holes')+' · '+set+' of '+n+' greens set'+(C.found?' · map data: '+C.found.holes+' holes, '+C.found.greens+' greens':'')+'</div>'+
+    (Object.keys(S.courses).length>1?'<div style="margin-top:6px">'+Object.values(S.courses).map(k=>'<button class="chip '+(k.id===C.id?'on':'')+'" data-cuse="'+esc(k.id)+'">'+esc(k.name)+'</button>').join('')+'</div>':'');
+  document.querySelectorAll('[data-cuse]').forEach(b=>b.onclick=()=>{if(S.round){toast('Finish your round first');return}useCourse(b.dataset.cuse)});
+  $('cnote').textContent=C.name+(n===9?' · 9 holes played twice. Holes 10–18 use the same greens.':' · 18 holes.');
+}
+function showResults(list){$('cres').innerHTML=list.length?list.map((c,i)=>'<div class="cr"><div><b>'+esc(c.name)+'</b><div class="mute">'+esc(c.town||'')+(c.d!=null?(c.town?' · ':'')+(c.d/1000).toFixed(1)+' km away':'')+'</div></div><button data-cl="'+i+'" class="'+(S.courses[c.id]?'':'pri')+'">'+(S.courses[c.id]?'Use':'Load')+'</button></div>').join(''):'<p class="mute">No golf courses found.</p>';
+  document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=async()=>{const c=list[+b.dataset.cl];if(S.round){toast('Finish your round first');return}
+    if(S.courses[c.id]&&!(await ask('Use your saved copy of '+c.name+'? Tap Cancel to reload it from the map data instead.'))){}else if(S.courses[c.id]){useCourse(c.id);toast(c.name+' ready');return}
+    b.disabled=true;b.textContent='Loading…';
+    try{const k=await loadCourse(c);S.courses[k.id]=k;useCourse(k.id);toast(k.found.holes?k.name+': '+k.found.holes+' holes and '+k.found.greens+' greens loaded':k.name+' has no holes mapped yet. Set greens on the Map tab.');$('cres').innerHTML='';show('play')}
+    catch(e){b.disabled=false;b.textContent='Retry';toast('Map server busy ('+e.message+'). Try again in a minute.')}})}
+async function search(q){$('cres').innerHTML='<p class="mute">Searching OpenStreetMap… this can take up to 30 seconds.</p>';try{showResults(await findCourses(q))}catch(e){$('cres').innerHTML='<p class="mute">The map server is busy ('+esc(e.message)+'). Try again in a minute.</p>'}}
+$('cgo').onclick=()=>{const q=$('csearch').value.trim();if(q.length<3){toast('Type at least 3 letters');return}search(q)};
+$('csearch').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
+$('cnear').onclick=()=>{if(!pos){toast('Waiting for GPS');return}search(pos)};
+$('cchange').onclick=()=>{show('set');setTimeout(()=>$('csearch').focus(),100)};
 
 /* NAV */
 function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-current',x.dataset.v===v));
@@ -536,7 +613,7 @@ function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttri
   scrollTo(0,0)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
-function boot(){fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
+function boot(){C=S.courses[S.cur];drawCourse();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
 boot();startGPS();if(S.round)keepAwake();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
 }
