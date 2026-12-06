@@ -111,6 +111,19 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
   <div class="row"><button id="mvg" class="grow">Green moved? Set it here</button><button id="tomap">Map</button></div>
   <div class="card hide" id="hzcard"><h2>Hazards &amp; targets</h2><div id="hzlist"></div></div>
 
+  <div class="card hide" id="crcard">
+  <style>
+  .crchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+  .crc{padding:10px 16px;border-radius:999px;background:var(--g);color:#fff;font:700 22px "Barlow Condensed",sans-serif;white-space:nowrap}
+  .crc.p{background:transparent;border:2px dashed var(--line);color:var(--mute);font-weight:600}
+  .crc.deal{animation:deal .45s cubic-bezier(.2,.8,.3,1.2) both}
+  @keyframes deal{from{transform:translateY(-14px) rotate(-8deg) scale(.6);opacity:0}}
+  .crnext{font-size:14px;color:var(--mute)}
+  </style>
+  <div class="rlh"><h2>Club Roulette 🎰</h2><button id="crre" style="min-height:38px;font-size:14px">↻ Redraw</button></div>
+  <div class="crchips" id="crchips"></div>
+  <div class="crnext" id="crnext"></div>
+</div>
   <div class="card hide" id="rlcard">
   <style>
   .rlh{display:flex;justify-content:space-between;align-items:center}
@@ -124,7 +137,7 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
   @keyframes roll{to{transform:rotate(720deg)}}
   .rlb{display:flex;gap:6px;margin-top:6px}.rlb button{min-height:36px;font-size:14px;padding:0 10px}
   </style>
-  <div class="rlh"><h2>Golf Roulette 🎰</h2><span class="mute" id="rltally"></span></div>
+  <div class="rlh"><h2>Rule cards 🃏</h2><span class="mute" id="rltally"></span></div>
   <div id="rlist"></div>
 </div>
   <div class="card" id="scorecard"></div>
@@ -233,8 +246,18 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   <button id="padd">+ Add player</button>
 </div>
 <div class="card">
-  <h2>Golf Roulette</h2>
-  <p class="mute">Each player spins before their tee shot and must follow the rule for that hole. Tick it off if they pulled it off.</p>
+  <h2>Club Roulette</h2>
+  <p class="mute">Each hole deals random clubs from your bag. The putter is always allowed. Dealt fresh when you start a round.</p>
+  <div class="seg" style="margin:6px 0 10px"><button data-cr="1">On</button><button data-cr="0">Off</button></div>
+  <div class="row"><span class="mute">Clubs per hole</span><div class="seg" id="crk"><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button></div><span class="mute">+ putter</span></div>
+  <label class="row" style="margin-top:10px;font-size:15px"><input type="checkbox" id="crWood" style="width:20px;height:20px"> No driver or 3 wood on par 3s</label>
+  <label class="row" style="margin-top:6px;font-size:15px"><input type="checkbox" id="crRepeat" style="width:20px;height:20px"> No club two holes in a row</label>
+  <label class="row" style="margin-top:6px;font-size:15px"><input type="checkbox" id="crSpread" style="width:20px;height:20px"> Spread clubs evenly across the round</label>
+  <p class="mute">Your bag is set further down under “Your bag”.</p>
+</div>
+<div class="card">
+  <h2>Rule cards</h2>
+  <p class="mute">Optional extra: each player spins a silly rule before their tee shot. Tick it off if they pulled it off.</p>
   <div class="seg" style="margin:6px 0 10px"><button data-rl="1">On</button><button data-rl="0">Off</button></div>
   <div class="row"><input type="text" id="rladd" class="grow" placeholder="Add your own rule… use {p} for another player" aria-label="New rule"><select id="rlkind" aria-label="Rule type"><option value="self">You</option><option value="all">Everyone</option><option value="other">Another player</option><option value="good">Bonus</option></select></div>
   <div class="row" style="margin-top:6px"><button id="rladdb" class="pri">Add rule</button><button id="rlreset">Reset rulebook</button></div>
@@ -355,9 +378,9 @@ function clubAvgs(){const by={};S.shots.forEach(s=>(by[s.club]=by[s.club]||[]).p
 function caddie(m){
   if(m==null){$('caddietxt').innerHTML='<b>Caddie</b><br>Set this green and I’ll start talking.';return}
   if(m<25){$('caddietxt').innerHTML='<b>Caddie</b><br>'+(m<10?'You’re on. Read the break, trust the stroke.':'Little chip. Land it on the fringe and let it run.');return}
-  const av=clubAvgs();const list=Object.entries(av).filter(([c,v])=>v.n>=2&&!/putt/i.test(c)).sort((a,b)=>a[1].avg-b[1].avg);
+  const av=clubAvgs();const dealt=S.round&&S.cr.on&&S.round.deal&&S.round.deal[hole];const list=Object.entries(av).filter(([c,v])=>v.n>=2&&!/putt/i.test(c)&&(!dealt||dealt.includes(c))).sort((a,b)=>a[1].avg-b[1].avg);
   const pick=list.find(([c,v])=>v.avg>=m)||list[list.length-1];
-  if(!pick){$('caddietxt').innerHTML='<b>Caddie</b><br>'+fmt(m)+' '+UL()+' to go. Track a few shots per club and I’ll pick the club for you.';return}
+  if(!pick){$('caddietxt').innerHTML='<b>Caddie</b><br>'+fmt(m)+' '+UL()+' to go. '+(dealt?'You’ve got '+esc(dealt.join(', '))+'. Good luck with that.':'Track a few shots per club and I’ll pick the club for you.');return}
   const reach=pick[1].avg>=m;
   $('caddietxt').innerHTML='<b>Caddie</b><br>'+(reach?'<b>'+esc(pick[0])+'</b>: you average '+fmt(pick[1].avg)+' '+UL()+' with it.':'Out of range. Your best is the '+esc(pick[0])+' at '+fmt(pick[1].avg)+' '+UL()+'. Lay up somewhere friendly.');
 }
@@ -373,7 +396,7 @@ function drawPlay(){
   $('hnum').textContent='Hole '+(hole+1);
   $('hmeta').textContent='Par '+C.pars[hole]+' · SI '+C.si[hole]+(C.len[hole]?' · '+fmt(C.len[hole])+' '+UL():'')+(C.greens.length===9&&hole>8?' · green '+(gi(hole)+1):'');
   $('prev').disabled=hole===0;$('next').disabled=hole===r.n-1;
-  drawScore();drawDist();drawRoulette();
+  drawScore();drawDist();drawCR();drawRoulette();fillClubs();
 }
 function drawScore(){
   const r=S.round,par=C.pars[hole];
@@ -405,7 +428,7 @@ function drawDist(){
 }
 document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{const n=+b.dataset.start;const pl=S.players.filter(p=>S.sel.includes(p.id)).map(p=>p.id);if(!pl.includes('me'))pl.unshift('me');
   const scores={},hcp={};pl.forEach(id=>{scores[id]=Array.from({length:n},blank);hcp[id]=player(id).hcp});
-  S.round={id:Date.now(),date:new Date().toLocaleDateString('en-NZ'),n,players:pl,scores,hcp,course:C.id,cname:C.name,pars:C.pars.slice(),si:C.si.slice()};hole=0;save();keepAwake();drawPlay();toast('Good luck out there!')});
+  S.round={id:Date.now(),date:new Date().toLocaleDateString('en-NZ'),n,players:pl,scores,hcp,course:C.id,cname:C.name,pars:C.pars.slice(),si:C.si.slice()};if(S.cr.on){crDeal(S.round);crAnim=true}hole=0;save();keepAwake();drawPlay();toast('Good luck out there!')});
 $('prev').onclick=()=>{hole--;cancelShot();drawPlay();scrollTo(0,0)};
 $('next').onclick=()=>{hole++;cancelShot();drawPlay();scrollTo(0,0)};
 $('tomap').onclick=()=>show('map');
@@ -423,7 +446,8 @@ $('endr').onclick=async()=>{const r=S.round;const me=r.scores[r.players[0]];cons
   else{S.round=null;cancelShot();save();drawPlay();toast('Round discarded')}};
 
 /* SHOTS */
-function fillClubs(){$('club').innerHTML=S.clubs.filter(c=>!/putt/i.test(c)).map(c=>'<option>'+esc(c)+'</option>').join('')}
+function fillClubs(){const cur=$('club').value;const d=S.round&&S.cr&&S.cr.on&&S.round.deal?S.round.deal[hole]||[]:[];const all=S.clubs.filter(c=>!/putt/i.test(c));
+  $('club').innerHTML=(d.length?'<optgroup label="Dealt this hole">'+d.map(c=>'<option>'+esc(c)+'</option>').join('')+'</optgroup><optgroup label="Rest of bag">':'')+all.filter(c=>!d.includes(c)).map(c=>'<option>'+esc(c)+'</option>').join('')+(d.length?'</optgroup>':'');if(!d.length&&all.includes(cur))$('club').value=cur}
 function cancelShot(){pending=null;$('shotbtn').textContent='Hit from here';$('shotres').textContent=''}
 function drawShot(){if(pending&&pos)$('shotres').textContent=pending.club+': '+fmt(dist(pending.at,pos))+' '+UL()+' so far… tap “Ball is here” at your ball.'}
 $('shotbtn').onclick=()=>{if(!pos){toast('Waiting for GPS');return}
@@ -490,7 +514,7 @@ function drawCard(){
   let h='<tr><th>Hole</th><th>Par</th>'+ps.map(id=>'<th>'+esc(player(id).name)+'</th>').join('')+'</tr>';
   const tot=(a,b)=>{let row='<tr class="tot"><td>'+(b===r.n?(r.n===18?'In':'Total'):'Out')+'</td><td>'+r.pars.slice(a,b).reduce((x,y)=>x+y,0)+'</td>';
     ps.forEach(id=>{const s=r.scores[id].slice(a,b);const g=s.reduce((x,y)=>x+y.g,0);row+='<td>'+(g||'–')+'</td>'});return row+'</tr>'};
-  for(let i=0;i<r.n;i++){h+='<tr><td>'+(i+1)+' <span class="mute">SI '+r.si[i]+'</span></td><td>'+r.pars[i]+'</td>'+ps.map(id=>{const s=r.scores[id][i];return'<td><span class="sc '+cls(s.g,r.pars[i])+'">'+(s.g||'–')+'</span></td>'}).join('')+'</tr>';if(i===8)h+=tot(0,9)}
+  for(let i=0;i<r.n;i++){h+='<tr><td>'+(i+1)+' <span class="mute">SI '+r.si[i]+'</span>'+(r.deal&&r.deal[i]?'<div class="mute" style="font-size:12px;white-space:normal">'+esc(r.deal[i].join(', '))+'</div>':'')+'</td><td>'+r.pars[i]+'</td>'+ps.map(id=>{const s=r.scores[id][i];return'<td><span class="sc '+cls(s.g,r.pars[i])+'">'+(s.g||'–')+'</span></td>'}).join('')+'</tr>';if(i===8)h+=tot(0,9)}
   if(r.n===18)h+=tot(9,18);
   h+='<tr class="tot"><td>Gross</td><td>'+r.pars.slice(0,r.n).reduce((x,y)=>x+y,0)+'</td>'+ps.map(id=>'<td>'+(r.scores[id].reduce((x,y)=>x+y.g,0)||'–')+'</td>').join('')+'</tr>';
   h+='<tr class="tot"><td>Stableford</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x,i)=>a+sf(i,x.g,r.hcp[id],r),0)+'</td>').join('')+'</tr>';
@@ -549,7 +573,8 @@ const BADGES=[
   {id:'fw',e:'🛤️',n:'Fairway finder',d:'Hit 7 fairways in a round',t:r=>myHoles(r).filter(h=>h.fw==='hit').length>=7},
   {id:'d200',e:'💣',n:'200 club',d:'Track a 200 m shot',t:r=>S.shots.some(s=>s.d>=200)},
   {id:'r10',e:'📅',n:'Regular',d:'Ten rounds logged',t:r=>S.rounds.length>=10},
-  {id:'rl9',e:'🎰',n:'Roulette master',d:'Complete 9 roulette rules in a round',t:r=>Object.values((r.spins||{})[r.players[0]]||{}).filter(x=>x.done).length>=9}];
+  {id:'cr',e:'🎲',n:'Dealt a bad hand',d:'Finish 18 holes of Club Roulette',t:r=>r.n===18&&!!r.deal&&myHoles(r).every(h=>h.g)},
+  {id:'rl9',e:'🃏',n:'Rule breaker',d:'Complete 9 roulette rules in a round',t:r=>Object.values((r.spins||{})[r.players[0]]||{}).filter(x=>x.done).length>=9}];
 function checkBadges(r){const nb=[];BADGES.forEach(b=>{if(!S.badges[b.id]&&b.t(r)){S.badges[b.id]=Date.now();nb.push(b.n)}});return nb}
 
 /* SETUP */
@@ -643,6 +668,29 @@ $('csearch').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
 $('cnear').onclick=()=>{if(!pos){toast('Waiting for GPS');return}search(pos)};
 $('cchange').onclick=()=>{show('set');setTimeout(()=>$('csearch').focus(),100)};
 
+/* CLUB ROULETTE (from Kingston Club Roulette) */
+const WOODS=/^(driver|3 ?wood|5 ?wood|fairway)/i;
+const crBag=()=>S.clubs.filter(c=>!/putt/i.test(c));
+function crPick(h,before,after,use,avoid){const k=Math.min(S.cr.k,crBag().length);let pool=crBag();
+  if(S.cr.rWood&&(S.round?S.round.pars:C.pars)[h]===3)pool=pool.filter(c=>!WOODS.test(c));
+  let strict=pool;if(S.cr.rRepeat)strict=pool.filter(c=>!(before||[]).includes(c)&&!(after||[]).includes(c));if(strict.length>=k)pool=strict;
+  if(avoid){const fr=pool.filter(c=>!avoid.includes(c));if(fr.length>=k)pool=fr;else pool.sort((a,b)=>avoid.includes(a)-avoid.includes(b))}
+  for(let i=pool.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[pool[i],pool[j]]=[pool[j],pool[i]]}
+  if(S.cr.rSpread){const w={};pool.forEach(c=>w[c]=(use[c]||0)+Math.random()*(avoid?2.5:.9)+(avoid&&avoid.includes(c)?50:0));pool.sort((a,b)=>w[a]-w[b])}
+  const out=pool.slice(0,k);out.forEach(c=>use[c]=(use[c]||0)+1);const order=crBag();return out.sort((a,b)=>order.indexOf(a)-order.indexOf(b))}
+function crDeal(r){const use={};r.deal=[];for(let i=0;i<r.n;i++)r.deal[i]=crPick(i,r.deal[i-1],null,use)}
+let crAnim=false;
+function drawCR(){const r=S.round;const on=r&&S.cr.on&&r.deal;$('crcard').classList.toggle('hide',!on);if(!on)return;
+  const d=r.deal[hole]||[];$('crchips').innerHTML=d.map((c,i)=>'<span class="crc'+(crAnim?' deal':'')+'" style="animation-delay:'+(i*.12)+'s">'+esc(c)+'</span>').join('')+'<span class="crc p">Putter</span>';crAnim=false;
+  const nx=r.deal[hole+1];$('crnext').textContent=nx?'Next hole: '+nx.join(', '):'Last hole. Make it count.'}
+$('crre').onclick=()=>{const r=S.round;if(!r||!r.deal)return;const use={};r.deal.forEach((c,j)=>{if(j!==hole)c.forEach(x=>use[x]=(use[x]||0)+1)});
+  r.deal[hole]=crPick(hole,r.deal[hole-1],r.deal[hole+1],use,r.deal[hole]);save();crAnim=true;drawCR();drawDist();fillClubs()};
+function drawCRSetup(){
+  document.querySelectorAll('[data-cr]').forEach(b=>{b.classList.toggle('on',S.cr.on===(b.dataset.cr==='1'));b.onclick=()=>{S.cr.on=b.dataset.cr==='1';if(S.cr.on&&S.round&&!S.round.deal)crDeal(S.round);save();drawCRSetup();drawPlay()}});
+  document.querySelectorAll('#crk [data-k]').forEach(b=>{b.classList.toggle('on',S.cr.k===+b.dataset.k);b.onclick=()=>{S.cr.k=+b.dataset.k;if(S.round&&S.cr.on){crDeal(S.round);toast('Clubs re-dealt for this round')}save();drawCRSetup();drawPlay()}});
+  ['rWood','rRepeat','rSpread'].forEach(k=>{const el=$('cr'+k.slice(1));el.checked=!!S.cr[k];el.onchange=()=>{S.cr[k]=el.checked;save()}});
+}
+
 /* GOLF ROULETTE */
 const RL_DEFAULT=[
 ['self','Tee off with a 7 iron or anything shorter'],['self','Putt one-handed for the whole hole'],['self','Play this hole with only three clubs of your choice'],['self','No tee peg: tee off straight off the turf'],
@@ -694,7 +742,7 @@ function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttri
   scrollTo(0,0)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
-function boot(){if(!S.rl)S.rl={on:true,rules:RL_DEFAULT.map(r=>({k:r[0],t:r[1]}))};C=S.courses[S.cur];drawCourse();drawRLSetup();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
+function boot(){if(!S.cr)S.cr={on:true,k:3,rWood:true,rRepeat:true,rSpread:true};if(!S.rl)S.rl={on:false,rules:RL_DEFAULT.map(r=>({k:r[0],t:r[1]}))};C=S.courses[S.cur];drawCourse();drawRLSetup();drawCRSetup();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
 boot();startGPS();if(S.round)keepAwake();
 setTimeout(()=>loadNZList().catch(()=>{}),4000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
