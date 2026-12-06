@@ -111,6 +111,22 @@ input[type=text],input[type=number],select{min-height:44px;border:1px solid var(
   <div class="row"><button id="mvg" class="grow">Green moved? Set it here</button><button id="tomap">Map</button></div>
   <div class="card hide" id="hzcard"><h2>Hazards &amp; targets</h2><div id="hzlist"></div></div>
 
+  <div class="card hide" id="rlcard">
+  <style>
+  .rlh{display:flex;justify-content:space-between;align-items:center}
+  .rlp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .rlp:last-child{border:0}
+  .rule{font-size:17px;font-weight:600;line-height:1.3}
+  .rule small{display:block;font-size:12px;font-weight:600;text-transform:none;margin-bottom:2px}
+  .k-self{color:var(--warn)}.k-all{color:var(--sky)}.k-other{color:#a05bd6}.k-good{color:var(--g2)}
+  .spinball{width:52px;height:52px;border-radius:50%;border:0;padding:0;background:radial-gradient(circle at 35% 30%,#fff,#e9e6dc 55%,#c9c4b4);box-shadow:inset -3px -4px 6px rgba(0,0,0,.18),0 3px 6px rgba(0,0,0,.25);font:700 11px "Barlow Condensed";color:var(--g)}
+  .spinball.go{animation:roll .9s cubic-bezier(.2,.7,.3,1) 2}
+  @keyframes roll{to{transform:rotate(720deg)}}
+  .rlb{display:flex;gap:6px;margin-top:6px}.rlb button{min-height:36px;font-size:14px;padding:0 10px}
+  </style>
+  <div class="rlh"><h2>Golf Roulette 🎰</h2><span class="mute" id="rltally"></span></div>
+  <div id="rlist"></div>
+</div>
   <div class="card" id="scorecard"></div>
 
   <div class="card">
@@ -215,6 +231,14 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   <p class="mute">You first. Handicaps give each player their shots and Stableford points.</p>
   <div id="plist"></div>
   <button id="padd">+ Add player</button>
+</div>
+<div class="card">
+  <h2>Golf Roulette</h2>
+  <p class="mute">Each player spins before their tee shot and must follow the rule for that hole. Tick it off if they pulled it off.</p>
+  <div class="seg" style="margin:6px 0 10px"><button data-rl="1">On</button><button data-rl="0">Off</button></div>
+  <div class="row"><input type="text" id="rladd" class="grow" placeholder="Add your own rule… use {p} for another player" aria-label="New rule"><select id="rlkind" aria-label="Rule type"><option value="self">You</option><option value="all">Everyone</option><option value="other">Another player</option><option value="good">Bonus</option></select></div>
+  <div class="row" style="margin-top:6px"><button id="rladdb" class="pri">Add rule</button><button id="rlreset">Reset rulebook</button></div>
+  <details style="margin-top:10px"><summary class="mute" id="rlcount">Rulebook</summary><div id="rlbook"></div></details>
 </div>
 <div class="card">
   <h2>Distances in</h2>
@@ -349,7 +373,7 @@ function drawPlay(){
   $('hnum').textContent='Hole '+(hole+1);
   $('hmeta').textContent='Par '+C.pars[hole]+' · SI '+C.si[hole]+(C.len[hole]?' · '+fmt(C.len[hole])+' '+UL():'')+(C.greens.length===9&&hole>8?' · green '+(gi(hole)+1):'');
   $('prev').disabled=hole===0;$('next').disabled=hole===r.n-1;
-  drawScore();drawDist();
+  drawScore();drawDist();drawRoulette();
 }
 function drawScore(){
   const r=S.round,par=C.pars[hole];
@@ -471,6 +495,7 @@ function drawCard(){
   h+='<tr class="tot"><td>Gross</td><td>'+r.pars.slice(0,r.n).reduce((x,y)=>x+y,0)+'</td>'+ps.map(id=>'<td>'+(r.scores[id].reduce((x,y)=>x+y.g,0)||'–')+'</td>').join('')+'</tr>';
   h+='<tr class="tot"><td>Stableford</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x,i)=>a+sf(i,x.g,r.hcp[id],r),0)+'</td>').join('')+'</tr>';
   h+='<tr><td>Putts</td><td></td>'+ps.map(id=>'<td>'+r.scores[id].reduce((a,x)=>a+(x.g?x.p:0),0)+'</td>').join('')+'</tr>';
+  if(r.spins)h+='<tr><td>Roulette</td><td></td>'+ps.map(id=>{const v=Object.values(r.spins[id]||{});return'<td>'+v.filter(x=>x.done).length+'/'+v.length+'</td>'}).join('')+'</tr>';
   $('ctab').innerHTML=h;
 }
 
@@ -523,7 +548,8 @@ const BADGES=[
   {id:'no3',e:'🧊',n:'Ice putter',d:'No 3-putts in 18',t:r=>r.n===18&&myHoles(r).every(h=>h.g&&h.p<3)},
   {id:'fw',e:'🛤️',n:'Fairway finder',d:'Hit 7 fairways in a round',t:r=>myHoles(r).filter(h=>h.fw==='hit').length>=7},
   {id:'d200',e:'💣',n:'200 club',d:'Track a 200 m shot',t:r=>S.shots.some(s=>s.d>=200)},
-  {id:'r10',e:'📅',n:'Regular',d:'Ten rounds logged',t:r=>S.rounds.length>=10}];
+  {id:'r10',e:'📅',n:'Regular',d:'Ten rounds logged',t:r=>S.rounds.length>=10},
+  {id:'rl9',e:'🎰',n:'Roulette master',d:'Complete 9 roulette rules in a round',t:r=>Object.values((r.spins||{})[r.players[0]]||{}).filter(x=>x.done).length>=9}];
 function checkBadges(r){const nb=[];BADGES.forEach(b=>{if(!S.badges[b.id]&&b.t(r)){S.badges[b.id]=Date.now();nb.push(b.n)}});return nb}
 
 /* SETUP */
@@ -617,6 +643,49 @@ $('csearch').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
 $('cnear').onclick=()=>{if(!pos){toast('Waiting for GPS');return}search(pos)};
 $('cchange').onclick=()=>{show('set');setTimeout(()=>$('csearch').focus(),100)};
 
+/* GOLF ROULETTE */
+const RL_DEFAULT=[
+['self','Tee off with a 7 iron or anything shorter'],['self','Putt one-handed for the whole hole'],['self','Play this hole with only three clubs of your choice'],['self','No tee peg: tee off straight off the turf'],
+['self','Tee shot with your feet together'],['self','Putt with a wedge'],['self','No practice swings and no reading putts'],['self','Call your shot before every swing. Miss the call, add a stroke'],
+['self','Hit your second shot with your putter'],['self','Chip and pitch one-handed this hole'],['self','Play the whole hole with a single club'],['self','First putt is taken from two putter lengths further back'],
+['self','Tee off from your knees'],['self','Irons only this hole'],['self','Commentate your own shots out loud like it’s the final round of a major'],['self','Tee off with your third-longest club'],
+['self','Every putt counts double'],['self','Step 10 paces back for your approach'],['self','Swing at half speed for your tee shot'],['self','Tee off opposite-handed (putter allowed)'],
+['all','Everyone tees off with a 7 iron'],['all','Everyone putts one-handed'],['all','Scramble this hole: everyone plays from the best shot'],['all','Highest score on this hole buys the next round'],
+['all','Closest to the pin in regulation gets a point off'],['all','Everyone plays with only four clubs'],['all','No gimmes this hole for anyone'],['all','Everyone tees off from the forward tee'],
+['other','{p} tees off with the club you choose'],['other','{p} putts with a wedge this hole'],['other','You choose {p}’s club for every shot'],['other','{p} plays their approach from 20 paces back'],
+['other','{p} has to narrate their shots like a TV commentator'],['other','{p} adds a stroke to their score'],['other','{p} plays the hole with only three clubs (you pick)'],['other','{p} chips one-handed this hole'],
+['good','Free mulligan this hole'],['good','Take one stroke off your score'],['good','Tee off from 50 m closer'],['good','Gimme: anything inside a putter length is in'],
+['good','Free drop anywhere within two club lengths, once'],['good','Immunity: skip your next spin']];
+const KN={self:'Your challenge',all:'Everyone',other:'Pick on someone',good:'Bonus!'};
+function spinRule(pid){const r=S.round,others=r.players.filter(x=>x!==pid);
+  let pool=S.rl.rules.filter(x=>x.k!=='other'||others.length);const good=pool.filter(x=>x.k==='good'),bad=pool.filter(x=>x.k!=='good');
+  const pick=(good.length&&(Math.random()<.15||!bad.length))?good[Math.random()*good.length|0]:bad[Math.random()*bad.length|0];
+  if(!pick)return null;const tg=others.length?others[Math.random()*others.length|0]:null;
+  return{k:pick.k,t:pick.t.replace(/\{p\}/g,tg?player(tg).name:'Someone'),done:null}}
+function drawRoulette(){
+  const r=S.round;$('rlcard').classList.toggle('hide',!(r&&S.rl.on));if(!r||!S.rl.on)return;r.spins=r.spins||{};
+  $('rlist').innerHTML=r.players.map(pid=>{const sp=(r.spins[pid]||{})[hole];
+    return'<div class="rlp"><div><b>'+esc(player(pid).name)+'</b>'+(sp?'<div class="rule"><small class="k-'+sp.k+'">'+KN[sp.k]+'</small>'+esc(sp.t)+'</div><div class="rlb"><button data-rd="'+pid+',1" class="'+(sp.done===true?'on':'')+'">✓ Did it</button><button data-rd="'+pid+',0" class="'+(sp.done===false?'on':'')+'">Bailed</button></div>':'<div class="mute" id="rs-'+pid+'">Spin before you tee off</div>')+'</div>'+
+    '<button class="spinball" data-spin="'+pid+'" aria-label="Spin for '+esc(player(pid).name)+'">'+(sp?'Again':'SPIN')+'</button></div>'}).join('');
+  const t=r.players.map(pid=>{const v=Object.values(r.spins[pid]||{});return esc(player(pid).name.split(' ')[0])+' '+v.filter(x=>x.done).length+'/'+v.length}).join(' · ');$('rltally').innerHTML=t;
+  document.querySelectorAll('[data-spin]').forEach(b=>b.onclick=()=>{const pid=b.dataset.spin;const had=(r.spins[pid]||{})[hole];
+    if(had&&!confirmRespin(pid))return;
+    b.classList.remove('go');void b.offsetWidth;b.classList.add('go');b.disabled=true;
+    const box=b.previousElementSibling;let n=0;const tick=setInterval(()=>{const x=S.rl.rules[Math.random()*S.rl.rules.length|0];if(box)box.innerHTML='<b>'+esc(player(pid).name)+'</b><div class="rule mute">'+esc(x.t.replace(/\{p\}/g,'…'))+'</div>';if(++n>14){clearInterval(tick);
+      const sp=spinRule(pid);if(!sp){toast('Rulebook is empty');b.disabled=false;return}(r.spins[pid]=r.spins[pid]||{})[hole]=sp;save();drawRoulette();if(sp.k==='good')celebrate('LUCKY!');try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}}},110)});
+  document.querySelectorAll('[data-rd]').forEach(b=>b.onclick=()=>{const[pid,v]=b.dataset.rd.split(',');const sp=r.spins[pid][hole];sp.done=sp.done===(v==='1')?null:v==='1';save();drawRoulette()});
+}
+const respun={};
+function confirmRespin(pid){const k=S.round.id+':'+pid+':'+hole;if(respun[k]){toast('One re-spin per hole. Rules are rules.');return false}respun[k]=1;toast('Re-spin used for this hole');return true}
+function drawRLSetup(){
+  document.querySelectorAll('[data-rl]').forEach(b=>{b.classList.toggle('on',S.rl.on===(b.dataset.rl==='1'));b.onclick=()=>{S.rl.on=b.dataset.rl==='1';save();drawRLSetup();drawRoulette()}});
+  $('rlcount').textContent='Rulebook ('+S.rl.rules.length+' rules), tap to view or remove';
+  $('rlbook').innerHTML=S.rl.rules.map((r,i)=>'<div class="cr"><div><small class="k-'+r.k+'" style="font-weight:600">'+KN[r.k]+'</small><div>'+esc(r.t)+'</div></div><button data-rx="'+i+'" aria-label="Remove rule">✕</button></div>').join('');
+  document.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{S.rl.rules.splice(+b.dataset.rx,1);save();drawRLSetup()});
+}
+$('rladdb').onclick=()=>{const t=$('rladd').value.trim();if(!t){toast('Type a rule first');return}S.rl.rules.unshift({k:$('rlkind').value,t});$('rladd').value='';save();drawRLSetup();toast('Rule added')};
+$('rlreset').onclick=async()=>{if(await ask('Put the rulebook back to the original '+RL_DEFAULT.length+' rules?')){S.rl.rules=RL_DEFAULT.map(r=>({k:r[0],t:r[1]}));save();drawRLSetup()}};
+
 /* NAV */
 function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-current',x.dataset.v===v));
   ['play','map','card','stats','set'].forEach(k=>$('v-'+k).classList.toggle('hide',k!==v));
@@ -625,7 +694,7 @@ function show(v){document.querySelectorAll('.tabs button').forEach(x=>x.setAttri
   scrollTo(0,0)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
-function boot(){C=S.courses[S.cur];drawCourse();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
+function boot(){if(!S.rl)S.rl={on:true,rules:RL_DEFAULT.map(r=>({k:r[0],t:r[1]}))};C=S.courses[S.cur];drawCourse();drawRLSetup();fillClubs();drawPlay();drawGreens();drawPars();drawPlayers();drawUnits();drawStats();$('clublist').value=S.clubs.join(', ')}
 boot();startGPS();if(S.round)keepAwake();
 setTimeout(()=>loadNZList().catch(()=>{}),4000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
